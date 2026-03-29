@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neonatal Sepsis Toolkit</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        :root {
+            /* Базовые цвета */
+            --bg-color: #f4f6f8;
+            --text-main: #2b3035;
+            --text-muted: #6c757d;
+            
+            /* Цвета nSOFA (Navy Slate) */
+            --nsofa-main: #34495e;
+            --nsofa-light: #eaeff5;
+            
+            /* Цвета Phoenix (Rust/Terracotta) */
+            --phx-main: #c06c45;
+            --phx-light: #fbece6;
+
+            /* Функциональные цвета (приглушенные) */
+            --status-good: #4ca173;
+            --status-warn: #e49e35;
+            --status-alert: #d9534f;
+            --status-crit: #2c3e50;
+        }
+
+        body { background-color: var(--bg-color); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--text-main); position: relative; min-height: 100vh; padding-bottom: 60px; }
+        
+        /* === Лендинг === */
+        #landing-page {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: var(--nsofa-main); color: white;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 2000; transition: background-color 0.5s ease, opacity 0.5s ease;
+        }
+        .landing-title { font-size: 2.5rem; font-weight: 600; margin-bottom: 10px; text-align: center; letter-spacing: -0.5px; }
+        .landing-subtitle { font-size: 1.1rem; color: rgba(255,255,255,0.7); margin-bottom: 40px; text-align: center; }
+        .lang-btn { font-size: 1.1rem; padding: 12px 30px; margin: 8px; min-width: 220px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.05); color: white; transition: all 0.2s; }
+        .lang-btn:hover { background: white; color: var(--text-main); border-color: white; }
+
+        /* === Шапка приложения === */
+        #calculator-app { display: none; opacity: 0; transition: opacity 0.5s ease; }
+        .header { background-color: var(--nsofa-main); color: white; padding: 25px 0; margin-bottom: 30px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); transition: background-color 0.4s ease; }
+        .header.phoenix-theme { background-color: var(--phx-main); }
+        .header h2 { font-weight: 600; font-size: 1.5rem; letter-spacing: 0.5px; margin: 0; }
+        .lang-switch { position: absolute; top: 25px; right: 20px; }
+        .lang-switch .btn { border-color: rgba(255,255,255,0.4); border-radius: 4px; }
+        .lang-switch .btn.active { background-color: white; color: var(--text-main); border-color: white; font-weight: bold; }
+
+        /* === Вкладки (Tabs) === */
+        .custom-tabs { gap: 10px; margin-bottom: 30px; }
+        .custom-tabs .nav-link { 
+            color: var(--text-muted); background: white; border: 1px solid #dee2e6; 
+            border-radius: 8px; font-weight: 500; padding: 12px 20px; transition: all 0.3s ease; box-shadow: 0 1px 3px rgba(0,0,0,0.02); cursor: pointer;
+        }
+        .custom-tabs .nav-link:hover { background-color: #f8f9fa; border-color: #ced4da; }
+        /* Активная вкладка nSOFA */
+        .custom-tabs .nav-link.active.nsofa-tab { background-color: var(--nsofa-main); color: white; border-color: var(--nsofa-main); box-shadow: 0 4px 6px rgba(52, 73, 94, 0.2); }
+        /* Активная вкладка Phoenix */
+        .custom-tabs .nav-link.active.phoenix-tab { background-color: var(--phx-main); color: white; border-color: var(--phx-main); box-shadow: 0 4px 6px rgba(192, 108, 69, 0.2); }
+
+        /* === Кнопки действий (Guidance, Table и т.д.) === */
+        .action-btns .btn { 
+            border-radius: 6px; font-weight: 500; font-size: 0.95rem; padding: 10px;
+            background-color: white; border: 1px solid #ced4da; color: var(--text-main);
+            transition: all 0.2s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.02);
+        }
+        .action-btns .btn:hover { background-color: #e9ecef; border-color: #adb5bd; }
+
+        /* === Карточки (Секции ввода) === */
+        .card { border: none; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); margin-bottom: 25px; overflow: hidden; }
+        .card-header { background-color: white; border-bottom: 1px solid #edf2f7; font-weight: 600; font-size: 1.05rem; padding: 15px 20px; color: var(--text-main); }
+        .card-body { padding: 20px; }
+        .form-label { font-weight: 500; font-size: 0.95rem; color: var(--text-main); margin-bottom: 8px; }
+        .form-select, .form-control { border-radius: 6px; border-color: #ced4da; box-shadow: inset 0 1px 2px rgba(0,0,0,0.01); padding: 10px 12px; }
+        .form-select:focus, .form-control:focus { border-color: #aab7c4; box-shadow: 0 0 0 0.2rem rgba(170, 183, 196, 0.25); }
+        
+        /* Серые блоки для SpO2 */
+        .spo2-block { background-color: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #edf2f7; margin-top: 10px; }
+        
+        /* === Панель результатов === */
+        .result-panel { position: sticky; top: 20px; border: none; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        .result-header { background-color: #f8f9fa; color: var(--text-main); border-bottom: 1px solid #e9ecef; text-align: center; }
+        .score-box { font-size: 3.5rem; font-weight: 700; text-align: center; margin: 10px 0; color: var(--text-main); line-height: 1; }
+        
+        .result-box { text-align: center; padding: 15px; border-radius: 8px; font-size: 1.1rem; color: white; transition: background-color 0.3s ease; border: 1px solid transparent; }
+        /* Статусы */
+        .res-good { background-color: var(--status-good); }
+        .res-warn { background-color: var(--status-warn); }
+        .res-alert { background-color: var(--status-alert); }
+        .res-crit { background-color: var(--status-crit); border: 2px solid var(--status-alert); }
+
+        .info-text { font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; }
+        .btn-reset { border-radius: 6px; font-weight: 500; border: 1px solid #ced4da; color: var(--text-muted); background: transparent; }
+        .btn-reset:hover { background: #f8f9fa; color: var(--text-main); }
+
+        /* Водяной знак - ЖЕСТКО ЗАКРЕПЛЕН В УГЛУ ЭКРАНА */
+        .watermark { 
+            position: fixed; 
+            bottom: 15px; 
+            right: 20px; 
+            font-size: 12px; 
+            color: #adb5bd; 
+            z-index: 1000; 
+            font-style: italic; 
+            font-weight: 500; 
+            pointer-events: none;
+            background-color: rgba(244, 246, 248, 0.8);
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+        
+        /* Модальные окна */
+        .modal-content { border-radius: 12px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
+        .modal-header { border-bottom: 1px solid #edf2f7; background-color: #f8f9fa; border-radius: 12px 12px 0 0; }
+        .modal-title { font-weight: 600; font-size: 1.1rem; color: var(--text-main); }
+        
+        /* Списки внутри модалок для красивого отображения Guidance */
+        .guide-list { margin-bottom: 1rem; padding-left: 1rem; }
+        .guide-list li { margin-bottom: 0.5rem; }
+    </style>
+</head>
+<body>
+
+<!-- СТАРТОВЫЙ ЭКРАН -->
+<div id="landing-page">
+    <div class="landing-title">Neonatal Sepsis Toolkit</div>
+    <div class="landing-subtitle" id="landing-subtitle-text">Clinical Assessment Tools (nSOFA & Phoenix)</div>
+    
+    <div class="mb-4 text-center">
+        <button class="btn lang-btn" onclick="startApp('uz')">O'zbek</button><br>
+        <button class="btn lang-btn" onclick="startApp('ru')">Русский</button><br>
+        <button class="btn lang-btn" onclick="startApp('en')">English</button>
+    </div>
+</div>
+
+<!-- ОСНОВНОЕ ПРИЛОЖЕНИЕ -->
+<div id="calculator-app">
+    <div class="header text-center position-relative" id="main-header">
+        <h2 id="main-title">NEONATAL SEPSIS TOOLKIT</h2>
+        
+        <div class="lang-switch btn-group">
+            <button class="btn btn-sm btn-outline-light" id="btn-lang-uz" onclick="setLang('uz')">UZ</button>
+            <button class="btn btn-sm btn-outline-light" id="btn-lang-ru" onclick="setLang('ru')">RU</button>
+            <button class="btn btn-sm btn-outline-light" id="btn-lang-en" onclick="setLang('en')">EN</button>
+        </div>
+    </div>
+
+    <div class="container">
+        
+        <!-- ВКЛАДКИ -->
+        <ul class="nav nav-pills nav-fill mb-4 custom-tabs">
+            <li class="nav-item"><a class="nav-link active nsofa-tab" id="tab-nsofa" onclick="switchTab('nsofa')">nSOFA Score</a></li>
+            <li class="nav-item"><a class="nav-link phoenix-tab" id="tab-phoenix" onclick="switchTab('phoenix')">Phoenix Score (< 1 mo)</a></li>
+        </ul>
+
+        <!-- ======================= РАЗДЕЛ: nSOFA ======================= -->
+        <div id="section-nsofa">
+            <div class="row mb-4 action-btns">
+                <div class="col-6 col-md-3"><button class="btn w-100" data-bs-toggle="modal" data-bs-target="#nsofa-guide-modal" id="n-btn-guide">Guidance</button></div>
+                <div class="col-6 col-md-3"><button class="btn w-100" data-bs-toggle="modal" data-bs-target="#nsofa-table-modal" id="n-btn-table">Scoring Table</button></div>
+                <div class="col-6 col-md-3"><button class="btn w-100" data-bs-toggle="modal" data-bs-target="#nsofa-interp-modal" id="n-btn-interp">Interpretation</button></div>
+                <div class="col-6 col-md-3"><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7007331/" target="_blank" class="btn w-100" id="n-btn-ref">Reference</a></div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-8">
+                    <!-- nSOFA Дыхание -->
+                    <div class="card">
+                        <div class="card-header" id="n-h-resp">Респираторный компонент (0-8)</div>
+                        <div class="card-body">
+                            <label class="form-label" id="n-l-intubated">Пациент интубирован (на ИВЛ)?</label>
+                            <select class="form-select mb-2" id="n-resp-intubated" onchange="toggleSpO2_nSOFA(); calcNSOFA()">
+                                <option value="NO" id="n-o-int-no">Нет (0 баллов)</option>
+                                <option value="YES" id="n-o-int-yes">Да</option>
+                            </select>
+
+                            <div id="n-spo2-section" class="spo2-block" style="display: none;">
+                                <div class="row align-items-end">
+                                    <div class="col-5">
+                                        <label class="form-label mb-1" id="n-l-spo2">SpO2 (%)</label>
+                                        <input type="number" class="form-control" id="n-spo2-val" placeholder="92" oninput="calcNSOFA()">
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label mb-1" id="n-l-fio2">FiO2 (%)</label>
+                                        <input type="number" class="form-control" id="n-fio2-val" placeholder="40" oninput="calcNSOFA()">
+                                    </div>
+                                    <div class="col-12 mt-2">
+                                        <span class="text-muted fw-bold" style="font-size: 0.9rem;" id="n-ratio-display">Индекс: -</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- nSOFA Кардио -->
+                    <div class="card">
+                        <div class="card-header" id="n-h-cv">Кардиоваскулярный компонент (0-4)</div>
+                        <div class="card-body">
+                            <label class="form-label" id="n-l-cv-prompt">Уровень инотропной поддержки:</label>
+                            <select class="form-select" id="n-cv-support" onchange="calcNSOFA()">
+                                <option value="0" id="n-o-cv-0">Без инотропов/вазопрессоров (0)</option>
+                                <option value="1" id="n-o-cv-1">Низкие дозы (допамин ≤5) (1)</option>
+                                <option value="2" id="n-o-cv-2">Вазоактивные (допамин >5, адреналин ≤0.1) (2)</option>
+                                <option value="3" id="n-o-cv-3">Вазопрессор (допамин >15, адреналин >0.1) (3)</option>
+                                <option value="4" id="n-o-cv-4">Несколько препаратов / стероиды (4)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- nSOFA Кровь -->
+                    <div class="card">
+                        <div class="card-header" id="n-h-hem">Гематологический компонент (0-3)</div>
+                        <div class="card-body">
+                            <label class="form-label" id="n-l-plt">Тромбоциты (× 10⁹/L):</label>
+                            <input type="number" class="form-control" id="n-plt-val" placeholder="150" oninput="calcNSOFA()">
+                            <div class="info-text" id="n-t-plt-info">≥150 (0), 100-149 (1), <100 (2), <50 (3).</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card result-panel">
+                        <div class="card-header result-header" id="n-h-total">Общий балл nSOFA</div>
+                        <div class="card-body">
+                            <div class="score-box" id="n-total-score">0</div>
+                            <div id="n-result-box" class="result-box res-good">
+                                <strong id="n-risk-level" style="font-size: 1.15rem; display:block; margin-bottom:2px;">Очень низкий риск</strong>
+                                <span id="n-mortality-rate" style="font-size: 0.9rem; opacity: 0.9;">Смертность < 13%</span>
+                            </div>
+                            <div class="mt-3 info-text text-center fw-bold text-dark" id="n-clinical-action">Рутинный мониторинг</div>
+                            <button class="btn btn-reset w-100 mt-4" id="n-btn-reset" onclick="resetNSOFA()">Сбросить данные</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ======================= РАЗДЕЛ: PHOENIX ======================= -->
+        <div id="section-phoenix" style="display: none;">
+            <div class="row mb-4 action-btns">
+                <div class="col-6 col-md-3"><button class="btn w-100" data-bs-toggle="modal" data-bs-target="#phx-guide-modal" id="p-btn-guide">Guidance</button></div>
+                <div class="col-6 col-md-3"><button class="btn w-100" data-bs-toggle="modal" data-bs-target="#phx-table-modal" id="p-btn-table">Scoring Table</button></div>
+                <div class="col-6 col-md-3"><button class="btn w-100" data-bs-toggle="modal" data-bs-target="#phx-interp-modal" id="p-btn-interp">Interpretation</button></div>
+                <div class="col-6 col-md-3"><a href="https://jamanetwork.com/journals/jama/fullarticle/2814297" target="_blank" class="btn w-100" id="p-btn-ref">Reference</a></div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-8">
+                    <!-- Phoenix Дыхание -->
+                    <div class="card">
+                        <div class="card-header" id="p-h-resp">Респираторный компонент (0-3)</div>
+                        <div class="card-body">
+                            <label class="form-label" id="p-l-resp-support">Уровень респираторной поддержки:</label>
+                            <select class="form-select mb-2" id="p-resp-support" onchange="toggleSpO2_Phoenix(); calcPhoenix()">
+                                <option value="NONE" id="p-o-resp-none">Без поддержки (спонтанное дыхание)</option>
+                                <option value="ANY" id="p-o-resp-any">Любая поддержка (O2, CPAP, NIV)</option>
+                                <option value="IMV" id="p-o-resp-imv">ИВЛ (Инвазивная вентиляция)</option>
+                            </select>
+
+                            <div id="p-spo2-section" class="spo2-block" style="display: none;">
+                                <div class="row align-items-end">
+                                    <div class="col-5">
+                                        <label class="form-label mb-1" id="p-l-spo2">SpO2 (%)</label>
+                                        <input type="number" class="form-control" id="p-spo2-val" placeholder="92" oninput="calcPhoenix()">
+                                    </div>
+                                    <div class="col-5">
+                                        <label class="form-label mb-1" id="p-l-fio2">FiO2 (%)</label>
+                                        <input type="number" class="form-control" id="p-fio2-val" placeholder="40" oninput="calcPhoenix()">
+                                    </div>
+                                    <div class="col-12 mt-2">
+                                        <span class="text-muted fw-bold" style="font-size: 0.9rem;" id="p-ratio-display">Индекс: -</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Phoenix Кардио -->
+                    <div class="card">
+                        <div class="card-header" id="p-h-cv">Кардиоваскулярный компонент (0-6)</div>
+                        <div class="card-body">
+                            <div class="row">
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label" id="p-l-vaso">Вазоактивные препараты:</label>
+                                    <select class="form-select" id="p-vaso" onchange="calcPhoenix()">
+                                        <option value="0" id="p-v0">Нет (0)</option>
+                                        <option value="1" id="p-v1">1 препарат (1)</option>
+                                        <option value="2" id="p-v2">≥ 2 препаратов (2)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label" id="p-l-lac">Лактат крови:</label>
+                                    <select class="form-select" id="p-lac" onchange="calcPhoenix()">
+                                        <option value="0" id="p-l0">< 5 ммоль/л (0)</option>
+                                        <option value="1" id="p-l1">5 - 10.9 ммоль/л (1)</option>
+                                        <option value="2" id="p-l2">≥ 11 ммоль/л (2)</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4 mb-3">
+                                    <label class="form-label" id="p-l-map">САД (< 1 мес):</label>
+                                    <select class="form-select" id="p-map" onchange="calcPhoenix()">
+                                        <option value="0" id="p-m0">≥ 31 мм рт.ст. (0)</option>
+                                        <option value="1" id="p-m1">17 - 30 мм рт.ст. (1)</option>
+                                        <option value="2" id="p-m2">< 17 мм рт.ст. (2)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Phoenix Коагуляция -->
+                    <div class="card">
+                        <div class="card-header" id="p-h-coag">Коагуляция (Макс. 2 балла)</div>
+                        <div class="card-body">
+                            <div class="form-check mb-2"><input class="form-check-input p-coag-check" type="checkbox" id="c-plt-check" value="1" onchange="calcPhoenix()"><label class="form-check-label" for="c-plt-check" id="p-c-plt">Тромбоциты < 100 × 10⁹/л</label></div>
+                            <div class="form-check mb-2"><input class="form-check-input p-coag-check" type="checkbox" id="c-inr-check" value="1" onchange="calcPhoenix()"><label class="form-check-label" for="c-inr-check" id="p-c-inr">МНО (INR) > 1.3</label></div>
+                            <div class="form-check mb-2"><input class="form-check-input p-coag-check" type="checkbox" id="c-dd-check" value="1" onchange="calcPhoenix()"><label class="form-check-label" for="c-dd-check" id="p-c-dd">D-димер > 2 мг/л</label></div>
+                            <div class="form-check mb-2"><input class="form-check-input p-coag-check" type="checkbox" id="c-fib-check" value="1" onchange="calcPhoenix()"><label class="form-check-label" for="c-fib-check" id="p-c-fib">Фибриноген < 1 г/л</label></div>
+                        </div>
+                    </div>
+
+                    <!-- Phoenix Неврология -->
+                    <div class="card">
+                        <div class="card-header" id="p-h-neuro">Неврологический компонент (0-2)</div>
+                        <div class="card-body">
+                            <label class="form-label" id="p-l-neuro">Уровень сознания и зрачки:</label>
+                            <select class="form-select mb-2" id="p-neuro" onchange="calcPhoenix()">
+                                <option value="0" id="p-n0">ШКГ ≥ 11 или норма (0)</option>
+                                <option value="1" id="p-n1">ШКГ ≤ 10 (1)</option>
+                                <option value="2" id="p-n2">Двустороннее отсутствие реакции зрачков (2)</option>
+                            </select>
+                            <div class="info-text" id="p-t-neuro-info">ШКГ = Шкала комы Глазго</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-4">
+                    <div class="card result-panel">
+                        <div class="card-header result-header" id="p-h-total">Общий балл Phoenix</div>
+                        <div class="card-body">
+                            <div class="score-box" id="p-total-score">0</div>
+                            <div id="p-result-box" class="result-box res-good">
+                                <strong id="p-risk-level" style="font-size: 1.15rem;">Норма</strong>
+                            </div>
+                            <div class="mt-3 info-text text-center fw-bold text-dark" id="p-clinical-action">Рутинный мониторинг</div>
+                            <button class="btn btn-reset w-100 mt-4" id="p-btn-reset" onclick="resetPhoenix()">Сбросить данные</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- ФИКСИРОВАННЫЙ ВОДЯНОЙ ЗНАК -->
+    <div class="watermark">made by Jakhongir Mukhtorov, MD © 2026</div>
+</div>
+
+<!-- ======================= MODALS (nSOFA) ======================= -->
+<div class="modal fade" id="nsofa-guide-modal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">nSOFA: Guidance</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body i18n-html" data-i18n-target="n-html-guide"></div></div></div></div>
+<div class="modal fade" id="nsofa-table-modal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">nSOFA: Table</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body i18n-html" data-i18n-target="n-html-table"></div></div></div></div>
+<div class="modal fade" id="nsofa-interp-modal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">nSOFA: Interpretation</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body i18n-html" data-i18n-target="n-html-interp"></div></div></div></div>
+
+<!-- ======================= MODALS (Phoenix) ======================= -->
+<div class="modal fade" id="phx-guide-modal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Phoenix: Guidance</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body i18n-html" data-i18n-target="p-html-guide"></div></div></div></div>
+<div class="modal fade" id="phx-table-modal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Phoenix: Table</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body i18n-html" data-i18n-target="p-html-table"></div></div></div></div>
+<div class="modal fade" id="phx-interp-modal" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content"><div class="modal-header"><h5 class="modal-title">Phoenix: Interpretation</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div><div class="modal-body i18n-html" data-i18n-target="p-html-interp"></div></div></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.0/js/bootstrap.bundle.min.js"></script>
+<script>
+    // --- UI ЛОГИКА ---
+    function startApp(lang) {
+        document.getElementById('landing-page').style.opacity = '0';
+        setTimeout(() => {
+            document.getElementById('landing-page').style.display = 'none';
+            const app = document.getElementById('calculator-app');
+            app.style.display = 'block';
+            setTimeout(() => { app.style.opacity = '1'; setLang(lang); }, 50);
+        }, 500); 
+    }
+
+    function switchTab(tab) {
+        document.getElementById('tab-nsofa').classList.remove('active');
+        document.getElementById('tab-phoenix').classList.remove('active');
+        document.getElementById('section-nsofa').style.display = 'none';
+        document.getElementById('section-phoenix').style.display = 'none';
+        document.getElementById('main-header').classList.remove('phoenix-theme');
+        
+        if(tab === 'nsofa') {
+            document.getElementById('tab-nsofa').classList.add('active');
+            document.getElementById('section-nsofa').style.display = 'block';
+        } else {
+            document.getElementById('tab-phoenix').classList.add('active');
+            document.getElementById('section-phoenix').style.display = 'block';
+            document.getElementById('main-header').classList.add('phoenix-theme');
+        }
+    }
+
+    // --- ПЕРЕВОДЫ ---
+    const dict = {
+        "landing-subtitle-text": { ru: "Инструменты оценки сепсиса у новорожденных", en: "Neonatal Sepsis Assessment Tools", uz: "Chaqaloqlar sepsisini baholash vositalari" },
+        "main-title": { ru: "NEONATAL SEPSIS TOOLKIT", en: "NEONATAL SEPSIS TOOLKIT", uz: "NEONATAL SEPSIS TOOLKIT" },
+        "tab-nsofa": { ru: "nSOFA Score", en: "nSOFA Score", uz: "nSOFA Shkalasi" },
+        "tab-phoenix": { ru: "Phoenix Score (< 1 мес)", en: "Phoenix Score (< 1 mo)", uz: "Phoenix Shkalasi (< 1 oy)" },
+        
+        // nSOFA
+        "n-btn-guide": { ru: "Руководство", en: "Guidance", uz: "Qo'llanma" },
+        "n-btn-table": { ru: "Таблица", en: "Table", uz: "Jadval" },
+        "n-btn-interp": { ru: "Интерпретация", en: "Interpretation", uz: "Tahlil" },
+        "n-btn-ref": { ru: "Источник", en: "Reference", uz: "Manba" },
+        "n-h-resp": { ru: "Респираторный компонент (0-8)", en: "Respiratory System (0-8)", uz: "Nafas olish (0-8)" },
+        "n-l-intubated": { ru: "Пациент интубирован (ИВЛ)?", en: "Is patient intubated?", uz: "Bemor intubatsiya qilinganmi?" },
+        "n-o-int-no": { ru: "Нет (0 баллов)", en: "No (0 points)", uz: "Yo'q (0 ball)" },
+        "n-o-int-yes": { ru: "Да", en: "Yes", uz: "Ha" },
+        "n-l-spo2": { ru: "SpO2 (%)", en: "SpO2 (%)", uz: "SpO2 (%)" },
+        "n-l-fio2": { ru: "FiO2 (%)", en: "FiO2 (%)", uz: "FiO2 (%)" },
+        "n-h-cv": { ru: "Кардиоваскулярный компонент (0-4)", en: "Cardiovascular System (0-4)", uz: "Yurak-qon tomir (0-4)" },
+        "n-l-cv-prompt": { ru: "Уровень инотропной поддержки:", en: "Inotropic support level:", uz: "Inotrop yordam darajasi:" },
+        "n-o-cv-0": { ru: "Без инотропов/вазопрессоров (0)", en: "No inotropes/vasopressors (0)", uz: "Inotrop/vazopressorlarsiz (0)" },
+        "n-o-cv-1": { ru: "Низкие дозы (допамин ≤5) (1)", en: "Low-dose (dopamine ≤5) (1)", uz: "Kichik doza (dopamin ≤5) (1)" },
+        "n-o-cv-2": { ru: "Вазоактивные (допамин >5, адреналин ≤0.1) (2)", en: "Vasoactive (dopa >5, epi ≤0.1) (2)", uz: "Vazoaktiv (dopa >5, epi ≤0.1) (2)" },
+        "n-o-cv-3": { ru: "Вазопрессор (допамин >15, адреналин >0.1) (3)", en: "Vasopressor (dopa >15, epi >0.1) (3)", uz: "Vazopressor (dopa >15, epi >0.1) (3)" },
+        "n-o-cv-4": { ru: "Несколько препаратов / стероиды (4)", en: "Multiple agents / steroids (4)", uz: "Bir nechta dori / steroidlar (4)" },
+        "n-h-hem": { ru: "Гематологический компонент (0-3)", en: "Hematologic System (0-3)", uz: "Gematologik tizim (0-3)" },
+        "n-l-plt": { ru: "Тромбоциты (× 10⁹/L):", en: "Platelet count (× 10⁹/L):", uz: "Trombotsitlar miqdori (× 10⁹/L):" },
+        "n-t-plt-info": { ru: "≥150 (0), 100-149(1), <100(2), <50(3).", en: "≥150(0), 100-149(1), <100(2), <50(3).", uz: "≥150(0), 100-149(1), <100(2), <50(3)." },
+        "n-h-total": { ru: "Общий балл nSOFA", en: "Total nSOFA Score", uz: "Umumiy nSOFA balli" },
+        "n-btn-reset": { ru: "Сбросить данные", en: "Clear Data", uz: "Tozalash" },
+
+        // PHOENIX
+        "p-btn-guide": { ru: "Руководство", en: "Guidance", uz: "Qo'llanma" },
+        "p-btn-table": { ru: "Таблица", en: "Table", uz: "Jadval" },
+        "p-btn-interp": { ru: "Интерпретация", en: "Interpretation", uz: "Tahlil" },
+        "p-btn-ref": { ru: "Источник", en: "Reference", uz: "Manba" },
+        "p-h-resp": { ru: "Респираторный компонент (0-3)", en: "Respiratory System (0-3)", uz: "Nafas olish (0-3)" },
+        "p-l-resp-support": { ru: "Уровень респираторной поддержки:", en: "Respiratory support level:", uz: "Nafas olishni qo'llab-quvvatlash:" },
+        "p-o-resp-none": { ru: "Без поддержки (спонтанное)", en: "No support (spontaneous)", uz: "Yordamsiz (spontan)" },
+        "p-o-resp-any": { ru: "Любая поддержка (O2, CPAP, NIV)", en: "Any support (O2, CPAP, NIV)", uz: "Har qanday yordam (O2, CPAP, NIV)" },
+        "p-o-resp-imv": { ru: "ИВЛ (Инвазивная вентиляция)", en: "IMV (Invasive Ventilation)", uz: "IVL (Invaziv ventilyatsiya)" },
+        "p-l-spo2": { ru: "SpO2 (%)", en: "SpO2 (%)", uz: "SpO2 (%)" },
+        "p-l-fio2": { ru: "FiO2 (%)", en: "FiO2 (%)", uz: "FiO2 (%)" },
+        "p-h-cv": { ru: "Кардиоваскулярный компонент (0-6)", en: "Cardiovascular System (0-6)", uz: "Yurak-qon tomir (0-6)" },
+        "p-l-vaso": { ru: "Вазоактивные препараты:", en: "Vasoactive medications:", uz: "Vazoaktiv dorilar:" },
+        "p-v0": { ru: "Нет (0)", en: "None (0)", uz: "Yo'q (0)" },
+        "p-v1": { ru: "1 препарат (1)", en: "1 medication (1)", uz: "1 ta dori (1)" },
+        "p-v2": { ru: "≥ 2 препаратов (2)", en: "≥ 2 medications (2)", uz: "≥ 2 ta dori (2)" },
+        "p-l-lac": { ru: "Лактат крови:", en: "Blood Lactate:", uz: "Qon laktati:" },
+        "p-l0": { ru: "< 5 ммоль/л (0)", en: "< 5 mmol/L (0)", uz: "< 5 mmol/l (0)" },
+        "p-l1": { ru: "5 - 10.9 ммоль/л (1)", en: "5 - 10.9 mmol/L (1)", uz: "5 - 10.9 mmol/l (1)" },
+        "p-l2": { ru: "≥ 11 ммоль/л (2)", en: "≥ 11 mmol/L (2)", uz: "≥ 11 mmol/l (2)" },
+        "p-l-map": { ru: "САД (< 1 мес):", en: "MAP (< 1 mo):", uz: "O'rtacha qon bosimi (< 1 oy):" },
+        "p-m0": { ru: "≥ 31 мм рт.ст. (0)", en: "≥ 31 mmHg (0)", uz: "≥ 31 mm Hg (0)" },
+        "p-m1": { ru: "17 - 30 мм рт.ст. (1)", en: "17 - 30 mmHg (1)", uz: "17 - 30 mm Hg (1)" },
+        "p-m2": { ru: "< 17 мм рт.ст. (2)", en: "< 17 mmHg (2)", uz: "< 17 mm Hg (2)" },
+        "p-h-coag": { ru: "Коагуляция (Макс. 2)", en: "Coagulation (Max 2)", uz: "Koagulatsiya (Maks. 2)" },
+        "p-c-plt": { ru: "Тромбоциты < 100 × 10⁹/л", en: "Platelets < 100 × 10⁹/L", uz: "Trombotsitlar < 100 × 10⁹/l" },
+        "p-c-inr": { ru: "МНО (INR) > 1.3", en: "INR > 1.3", uz: "XMN (INR) > 1.3" },
+        "p-c-dd": { ru: "D-димер > 2 мг/л", en: "D-dimer > 2 mg/L", uz: "D-dimer > 2 mg/l" },
+        "p-c-fib": { ru: "Фибриноген < 1 г/л", en: "Fibrinogen < 1 g/L", uz: "Fibrinogen < 1 g/l" },
+        "p-h-neuro": { ru: "Неврологический компонент (0-2)", en: "Neurologic System (0-2)", uz: "Nevrologik tizim (0-2)" },
+        "p-l-neuro": { ru: "Уровень сознания и зрачки:", en: "Consciousness and pupils:", uz: "Ong darajasi va qorachiqlar:" },
+        "p-n0": { ru: "ШКГ ≥ 11 / норма (0)", en: "GCS ≥ 11 / normal (0)", uz: "GCS ≥ 11 / norma (0)" },
+        "p-n1": { ru: "ШКГ ≤ 10 (1)", en: "GCS ≤ 10 (1)", uz: "GCS ≤ 10 (1)" },
+        "p-n2": { ru: "Нет реакции зрачков (2)", en: "Bilaterally fixed pupils (2)", uz: "Qorachiqlar reaksiyasi yo'q (2)" },
+        "p-t-neuro-info": { ru: "ШКГ = Шкала комы Глазго", en: "GCS = Glasgow Coma Scale", uz: "GCS = Glazgo koma shkalasi" },
+        "p-h-total": { ru: "Общий балл Phoenix", en: "Total Phoenix Score", uz: "Umumiy Phoenix balli" },
+        "p-btn-reset": { ru: "Сбросить данные", en: "Clear Data", uz: "Tozalash" }
+    };
+
+    // --- СЛОВАРИ РЕЗУЛЬТАТОВ ---
+    const nsofaRiskLevels = {
+        ru: ["Очень низкий риск", "Низкий риск", "Средний риск", "Высокий риск", "Критический риск"],
+        en: ["Very low risk", "Low risk", "Moderate risk", "High risk", "Critical risk"],
+        uz: ["Juda past xavf", "Past xavf", "O'rtacha xavf", "Yuqori xavf", "Kritik xavf"]
+    };
+    const nsofaMortRates = {
+        ru: ["Смертность < 13%", "Смертность 13-20%", "Смертность 20-50%", "Смертность 50-81%", "Смертность > 81%"],
+        en: ["Mortality < 13%", "Mortality 13-20%", "Mortality 20-50%", "Mortality 50-81%", "Mortality > 81%"],
+        uz: ["O'lim < 13%", "O'lim 13-20%", "O'lim 20-50%", "O'lim 50-81%", "O'lim > 81%"]
+    };
+    const nsofaActions = {
+        ru: ["Рутинный мониторинг", "Усилить мониторинг", "Эскалация терапии", "Максимальная поддержка", "Интенсивная реанимация"],
+        en: ["Routine monitoring", "Increase monitoring", "Escalate care", "Maximum support", "Intensive resuscitation"],
+        uz: ["Odatdagi monitoring", "Monitoringni oshirish", "Davolashni kuchaytirish", "Maksimal terapiya", "Intensiv reanimatsiya"]
+    };
+
+    const phxInterpTexts = {
+        ru: {
+            normal: { text: "Норма", action: "Критерии сепсиса не достигнуты" },
+            sepsis: { text: "СЕПСИС", action: "Немедленная терапия инфекции" },
+            shock: { text: "СЕПТИЧЕСКИЙ ШОК", action: "Интенсивная мультиорганная терапия" }
+        },
+        en: {
+            normal: { text: "Normal", action: "Sepsis criteria not met" },
+            sepsis: { text: "SEPSIS", action: "Immediate infection treatment" },
+            shock: { text: "SEPTIC SHOCK", action: "Intensive multiorgan care" }
+        },
+        uz: {
+            normal: { text: "Norma", action: "Sepsis mezonlariga yetilmadi" },
+            sepsis: { text: "SEPSIS", action: "Infeksiyani zudlik bilan davolash" },
+            shock: { text: "SEPTIK SHOK", action: "Intensiv ko'p a'zoli yordam" }
+        }
+    };
+
+    // --- МОДАЛЬНЫЕ ОКНА HTML (ОБНОВЛЕННЫЕ ДЕТАЛЬНЫЕ РУКОВОДСТВА) ---
+    const htmlModals = {
+        "n-html-guide": {
+            ru: `
+                <div class="alert alert-info">
+                    <strong>Шкала nSOFA (Neonatal Sequential Organ Failure Assessment)</strong> предназначена для прогнозирования риска летальности у новорожденных с подозрением на сепсис.
+                </div>
+                <p><b>Ключевые особенности:</b></p>
+                <ul class="guide-list">
+                    <li>Диапазон баллов: от 0 (норма) до 15 (тяжелая дисфункция).</li>
+                    <li>Оценка производится на основании трех основных систем: респираторной (0-8 баллов), сердечно-сосудистой (0-4 балла) и гематологической (0-3 балла).</li>
+                    <li>Повышение суммы баллов тесно коррелирует с увеличением риска смерти (до >81% при баллах ≥10).</li>
+                    <li>Особенно полезна для мониторинга в динамике. Увеличение балла в течение 24-72 часов указывает на ухудшение состояния.</li>
+                </ul>
+                <p><b>Важное примечание:</b> Оценка респираторной системы учитывается <i>только</i> если пациент находится на инвазивной искусственной вентиляции легких (ИВЛ). Без интубации балл за дыхание равен 0.</p>
+            `,
+            en: `
+                <div class="alert alert-info">
+                    <strong>nSOFA (Neonatal Sequential Organ Failure Assessment)</strong> is designed to predict mortality risk in neonates with suspected sepsis.
+                </div>
+                <p><b>Key Features:</b></p>
+                <ul class="guide-list">
+                    <li>Score range: 0 (normal) to 15 (severe dysfunction).</li>
+                    <li>Assesses three main systems: Respiratory (0-8 pts), Cardiovascular (0-4 pts), and Hematologic (0-3 pts).</li>
+                    <li>Higher scores strongly correlate with increased mortality risk (>81% when score is ≥10).</li>
+                    <li>Highly valuable for dynamic monitoring. An increasing score over 24-72 hours indicates clinical deterioration.</li>
+                </ul>
+                <p><b>Important Note:</b> The respiratory component is scored <i>only</i> if the patient is receiving invasive mechanical ventilation (IMV). Non-intubated patients receive 0 points for respiration.</p>
+            `,
+            uz: `
+                <div class="alert alert-info">
+                    <strong>nSOFA shkalasi</strong> sepsisga shubha qilingan chaqaloqlarda o'lim xavfini bashorat qilish uchun mo'ljallangan.
+                </div>
+                <p><b>Asosiy xususiyatlari:</b></p>
+                <ul class="guide-list">
+                    <li>Ballar diapazoni: 0 (norma) dan 15 gacha (og'ir disfunksiya).</li>
+                    <li>Uchta asosiy tizim baholanadi: Nafas olish (0-8 ball), Yurak-qon tomir (0-4 ball) va Gematologik (0-3 ball).</li>
+                    <li>Ballarning oshishi o'lim xavfining oshishi bilan bevosita bog'liq (ball ≥10 bo'lganda >81%).</li>
+                    <li>Dinamik monitoring uchun juda foydali. 24-72 soat ichida ballning oshishi bemor holatining yomonlashayotganini ko'rsatadi.</li>
+                </ul>
+                <p><b>Muhim eslatma:</b> Nafas olish tizimi <i>faqat</i> bemor invaziv sun'iy nafas olish (IVL) apparatida bo'lgandagina baholanadi. Intubatsiya qilinmagan bemorlarga nafas olish uchun 0 ball beriladi.</p>
+            `
+        },
+        "n-html-table": {
+            ru: `<table class="table table-bordered text-center" style="font-size:0.9rem"><tr><th>Система</th><th>Показатель</th><th>Балл</th></tr><tr><td rowspan="5" class="align-middle"><b>Дыхание</b></td><td>ИВЛ не требуется / SpO2:FiO2 ≥ 300</td><td>0</td></tr><tr><td>ИВЛ + SpO2:FiO2 < 300</td><td>2</td></tr><tr><td>ИВЛ + SpO2:FiO2 < 200</td><td>4</td></tr><tr><td>ИВЛ + SpO2:FiO2 < 150</td><td>6</td></tr><tr><td>ИВЛ + SpO2:FiO2 < 100</td><td>8</td></tr><tr><td rowspan="5" class="align-middle"><b>Кардио</b></td><td>Нет инотропов</td><td>0</td></tr><tr><td>Допамин ≤ 5 / Добутамин</td><td>1</td></tr><tr><td>Допамин > 5 / Адреналин ≤ 0.1</td><td>2</td></tr><tr><td>Допамин > 15 / Адреналин > 0.1</td><td>3</td></tr><tr><td>Несколько / Стероиды</td><td>4</td></tr><tr><td rowspan="4" class="align-middle"><b>Кровь</b></td><td>Тромбоциты ≥ 150</td><td>0</td></tr><tr><td>Тромбоциты 100-149</td><td>1</td></tr><tr><td>Тромбоциты < 100</td><td>2</td></tr><tr><td>Тромбоциты < 50</td><td>3</td></tr></table>`,
+            en: `<table class="table table-bordered text-center" style="font-size:0.9rem"><tr><th>System</th><th>Condition</th><th>Score</th></tr><tr><td rowspan="5" class="align-middle"><b>Resp</b></td><td>No IMV / SpO2:FiO2 ≥ 300</td><td>0</td></tr><tr><td>IMV + SpO2:FiO2 < 300</td><td>2</td></tr><tr><td>IMV + SpO2:FiO2 < 200</td><td>4</td></tr><tr><td>IMV + SpO2:FiO2 < 150</td><td>6</td></tr><tr><td>IMV + SpO2:FiO2 < 100</td><td>8</td></tr><tr><td rowspan="5" class="align-middle"><b>Cardio</b></td><td>No inotropes</td><td>0</td></tr><tr><td>Dopamine ≤ 5 / Dobutamine</td><td>1</td></tr><tr><td>Dopamine > 5 / Epi ≤ 0.1</td><td>2</td></tr><tr><td>Dopamine > 15 / Epi > 0.1</td><td>3</td></tr><tr><td>Multiple / Steroids</td><td>4</td></tr><tr><td rowspan="4" class="align-middle"><b>Hem</b></td><td>Platelets ≥ 150</td><td>0</td></tr><tr><td>Platelets 100-149</td><td>1</td></tr><tr><td>Platelets < 100</td><td>2</td></tr><tr><td>Platelets < 50</td><td>3</td></tr></table>`,
+            uz: `<table class="table table-bordered text-center" style="font-size:0.9rem"><tr><th>Tizim</th><th>Holat</th><th>Ball</th></tr><tr><td rowspan="5" class="align-middle"><b>Nafas</b></td><td>IVL yo'q / SpO2:FiO2 ≥ 300</td><td>0</td></tr><tr><td>IVL + SpO2:FiO2 < 300</td><td>2</td></tr><tr><td>IVL + SpO2:FiO2 < 200</td><td>4</td></tr><tr><td>IVL + SpO2:FiO2 < 150</td><td>6</td></tr><tr><td>IVL + SpO2:FiO2 < 100</td><td>8</td></tr><tr><td rowspan="5" class="align-middle"><b>Kardio</b></td><td>Inotroplar yo'q</td><td>0</td></tr><tr><td>Dopamin ≤ 5 / Dobutamin</td><td>1</td></tr><tr><td>Dopamin > 5 / Adrenalin ≤ 0.1</td><td>2</td></tr><tr><td>Dopamin > 15 / Adrenalin > 0.1</td><td>3</td></tr><tr><td>Bir nechta / Steroidlar</td><td>4</td></tr><tr><td rowspan="4" class="align-middle"><b>Qon</b></td><td>Trombotsitlar ≥ 150</td><td>0</td></tr><tr><td>Trombotsitlar 100-149</td><td>1</td></tr><tr><td>Trombotsitlar < 100</td><td>2</td></tr><tr><td>Trombotsitlar < 50</td><td>3</td></tr></table>`
+        },
+        "n-html-interp": {
+            ru: `<table class="table table-striped text-center"><tr><th>Баллы</th><th>Риск</th><th>Летальность</th></tr><tr><td>0-2</td><td>Очень низкий</td><td>< 13%</td></tr><tr><td>3-4</td><td>Низкий-средний</td><td>13-20%</td></tr><tr><td>5-7</td><td>Средний</td><td>20-50%</td></tr><tr><td>8-10</td><td>Высокий</td><td>50-81%</td></tr><tr><td>≥ 10</td><td>Критический</td><td>> 81%</td></tr></table>`,
+            en: `<table class="table table-striped text-center"><tr><th>Score</th><th>Risk</th><th>Mortality</th></tr><tr><td>0-2</td><td>Very low</td><td>< 13%</td></tr><tr><td>3-4</td><td>Low-mod</td><td>13-20%</td></tr><tr><td>5-7</td><td>Moderate</td><td>20-50%</td></tr><tr><td>8-10</td><td>High</td><td>50-81%</td></tr><tr><td>≥ 10</td><td>Critical</td><td>> 81%</td></tr></table>`,
+            uz: `<table class="table table-striped text-center"><tr><th>Ball</th><th>Xavf</th><th>O'lim</th></tr><tr><td>0-2</td><td>Juda past</td><td>< 13%</td></tr><tr><td>3-4</td><td>Past-o'rtacha</td><td>13-20%</td></tr><tr><td>5-7</td><td>O'rtacha</td><td>20-50%</td></tr><tr><td>8-10</td><td>Yuqori</td><td>50-81%</td></tr><tr><td>≥ 10</td><td>Kritik</td><td>> 81%</td></tr></table>`
+        },
+        "p-html-guide": {
+            ru: `
+                <div class="alert alert-warning" style="background-color: #fbece6; border-color: #c06c45; color: #a04010;">
+                    <strong>Phoenix Sepsis Criteria (2024)</strong> — новейший международный консенсус для диагностики педиатрического сепсиса и септического шока.
+                </div>
+                <p><b>Диагностические критерии:</b></p>
+                <ul class="guide-list">
+                    <li><b>СЕПСИС:</b> Подозрение на инфекцию + сумма баллов Phoenix <b>≥ 2</b>. Это указывает на жизнеугрожающую дисфункцию органов.</li>
+                    <li><b>СЕПТИЧЕСКИЙ ШОК:</b> Пациенты с сепсисом (общий балл ≥ 2), у которых имеется кардиоваскулярная дисфункция (минимум <b>1 балл</b> в кардиоваскулярном блоке).</li>
+                </ul>
+                <p><b>Важное уточнение для неонатологов:</b> Официальный консенсус Phoenix исключает детей < 37 недель гестации и тех, кто еще не был выписан из роддома после рождения (для них предпочтительнее nSOFA). <br><br>Однако данный калькулятор содержит адаптированные пороговые значения среднего артериального давления (САД) <b>именно для доношенных детей младше 1 месяца</b>, что позволяет применять его в отделениях патологии новорожденных.</p>
+                <p><i>Максимальный балл за коагуляцию ограничен 2 баллами по правилам шкалы, даже если отмечены 3 или 4 нарушения.</i></p>
+            `,
+            en: `
+                <div class="alert alert-warning" style="background-color: #fbece6; border-color: #c06c45; color: #a04010;">
+                    <strong>Phoenix Sepsis Criteria (2024)</strong> is the latest international consensus for identifying pediatric sepsis and septic shock.
+                </div>
+                <p><b>Diagnostic Criteria:</b></p>
+                <ul class="guide-list">
+                    <li><b>SEPSIS:</b> Suspected infection + Phoenix score <b>≥ 2</b>. This indicates life-threatening organ dysfunction.</li>
+                    <li><b>SEPTIC SHOCK:</b> Patients with sepsis (total score ≥ 2) who also have cardiovascular dysfunction (at least <b>1 point</b> in the cardiovascular system).</li>
+                </ul>
+                <p><b>Neonatal Notice:</b> The official Phoenix consensus excludes neonates < 37 weeks gestation and those who have not left the hospital since birth (nSOFA is preferred for them). <br><br>However, this calculator includes the validated Mean Arterial Pressure (MAP) thresholds specifically adapted for term neonates <b>< 1 month old</b>.</p>
+                <p><i>Note: The maximum score for the coagulation block is capped at 2 points by consensus rules, even if 3 or 4 abnormalities are present.</i></p>
+            `,
+            uz: `
+                <div class="alert alert-warning" style="background-color: #fbece6; border-color: #c06c45; color: #a04010;">
+                    <strong>Phoenix Sepsis Criteria (2024)</strong> — bolalarda sepsis va septik shokni aniqlash uchun eng yangi xalqaro konsensusdir.
+                </div>
+                <p><b>Tashxis mezonlari:</b></p>
+                <ul class="guide-list">
+                    <li><b>SEPSIS:</b> Infeksiya shubhasi + Phoenix balli <b>≥ 2</b>. Bu hayotga xavf tug'diruvchi a'zolar disfunksiyasini bildiradi.</li>
+                    <li><b>SEPTIK SHOK:</b> Sepsis bo'lgan bemorlar (umumiy ball ≥ 2), ularda yurak-qon tomir tizimi disfunksiyasi ham mavjud bo'lsa (kardio blokda kamida <b>1 ball</b>).</li>
+                </ul>
+                <p><b>Neonatologlar uchun muhim eslatma:</b> Rasmiy Phoenix konsensusi 37 haftadan kichik chala tug'ilgan chaqaloqlarni va tug'ruqxonadan hali chiqmaganlarni o'z ichiga olmaydi (ular uchun nSOFA afzalroq). <br><br>Biroq, ushbu kalkulyatorda qon bosimi (MAP) ko'rsatkichlari aynan <b>1 oygacha bo'lgan chaqaloqlar uchun</b> moslashtirilgan bo'lib, patologiya bo'limlarida ishlash imkonini beradi.</p>
+                <p><i>Qoida bo'yicha koagulatsiya bloki uchun maksimal ball 2 ga teng (garchi 3 yoki 4 ta kasallik belgilansa ham).</i></p>
+            `
+        },
+        "p-html-table": {
+            ru: `<table class="table table-bordered text-center" style="font-size:0.9rem"><tr><th>Система</th><th>Показатель</th><th>Балл</th></tr><tr><td rowspan="4" class="align-middle"><b>Дыхание</b></td><td>Норма</td><td>0</td></tr><tr><td>Поддержка + Индекс < 292</td><td>1</td></tr><tr><td>ИВЛ + Индекс < 220</td><td>2</td></tr><tr><td>ИВЛ + Индекс < 148</td><td>3</td></tr><tr><td rowspan="3" class="align-middle"><b>САД (<1 мес)</b></td><td>≥ 31 мм рт.ст.</td><td>0</td></tr><tr><td>17 - 30 мм рт.ст.</td><td>1</td></tr><tr><td>< 17 мм рт.ст.</td><td>2</td></tr></table>`,
+            en: `<table class="table table-bordered text-center" style="font-size:0.9rem"><tr><th>System</th><th>Condition</th><th>Score</th></tr><tr><td rowspan="4" class="align-middle"><b>Resp</b></td><td>Normal</td><td>0</td></tr><tr><td>Support + Ratio < 292</td><td>1</td></tr><tr><td>IMV + Ratio < 220</td><td>2</td></tr><tr><td>IMV + Ratio < 148</td><td>3</td></tr><tr><td rowspan="3" class="align-middle"><b>MAP (<1 mo)</b></td><td>≥ 31 mmHg</td><td>0</td></tr><tr><td>17 - 30 mmHg</td><td>1</td></tr><tr><td>< 17 mmHg</td><td>2</td></tr></table>`,
+            uz: `<table class="table table-bordered text-center" style="font-size:0.9rem"><tr><th>Tizim</th><th>Holat</th><th>Ball</th></tr><tr><td rowspan="4" class="align-middle"><b>Nafas</b></td><td>Norma</td><td>0</td></tr><tr><td>Yordam + Nisbat < 292</td><td>1</td></tr><tr><td>IVL + Nisbat < 220</td><td>2</td></tr><tr><td>IVL + Nisbat < 148</td><td>3</td></tr><tr><td rowspan="3" class="align-middle"><b>MAP (<1 oy)</b></td><td>≥ 31 mmHg</td><td>0</td></tr><tr><td>17 - 30 mmHg</td><td>1</td></tr><tr><td>< 17 mmHg</td><td>2</td></tr></table>`
+        },
+        "p-html-interp": {
+            ru: `<table class="table table-striped"><tr><th>Диагноз</th><th>Условие</th></tr><tr><td><b>СЕПСИС</b></td><td>Сумма баллов <b>≥ 2</b></td></tr><tr><td><b>СЕПТИЧЕСКИЙ ШОК</b></td><td>Сумма <b>≥ 2</b> + Кардио <b>≥ 1</b></td></tr></table>`,
+            en: `<table class="table table-striped"><tr><th>Diagnosis</th><th>Criteria</th></tr><tr><td><b>SEPSIS</b></td><td>Total Score <b>≥ 2</b></td></tr><tr><td><b>SEPTIC SHOCK</b></td><td>Total <b>≥ 2</b> + Cardio <b>≥ 1</b></td></tr></table>`,
+            uz: `<table class="table table-striped"><tr><th>Tashxis</th><th>Shart</th></tr><tr><td><b>SEPSIS</b></td><td>Umumiy ball <b>≥ 2</b></td></tr><tr><td><b>SEPTIK SHOK</b></td><td>Umumiy <b>≥ 2</b> + Kardio <b>≥ 1</b></td></tr></table>`
+        }
+    };
+
+    let currentLang = 'ru';
+
+    function setLang(lang) {
+        currentLang = lang;
+        document.querySelectorAll('.lang-switch button').forEach(btn => btn.classList.remove('active'));
+        document.getElementById(`btn-lang-${lang}`).classList.add('active');
+
+        for (let key in dict) {
+            let el = document.getElementById(key);
+            if (el) el.innerHTML = dict[key][lang];
+        }
+        document.querySelectorAll('.i18n-html').forEach(el => {
+            let targetKey = el.getAttribute('data-i18n-target');
+            el.innerHTML = htmlModals[targetKey][lang];
+        });
+
+        calcNSOFA();
+        calcPhoenix();
+    }
+
+    // --- ЛОГИКА nSOFA ---
+    function toggleSpO2_nSOFA() {
+        const isIntubated = document.getElementById('n-resp-intubated').value;
+        const spo2Section = document.getElementById('n-spo2-section');
+        if (isIntubated === 'YES') spo2Section.style.display = 'block';
+        else {
+            spo2Section.style.display = 'none';
+            document.getElementById('n-spo2-val').value = '';
+            document.getElementById('n-fio2-val').value = '';
+        }
+    }
+
+    function calcNSOFA() {
+        let respScore = 0;
+        let cvScore = parseInt(document.getElementById('n-cv-support').value);
+        let hemScore = 0;
+
+        const isIntubated = document.getElementById('n-resp-intubated').value;
+        if (isIntubated === 'YES') {
+            const spo2 = parseFloat(document.getElementById('n-spo2-val').value);
+            const fio2_percent = parseFloat(document.getElementById('n-fio2-val').value);
+            if (!isNaN(spo2) && !isNaN(fio2_percent) && fio2_percent > 0) {
+                let ratio = spo2 / (fio2_percent / 100);
+                let ratioText = currentLang === 'ru' ? 'Индекс' : (currentLang === 'en' ? 'Ratio' : 'Nisbat');
+                document.getElementById('n-ratio-display').innerText = `${ratioText}: ${ratio.toFixed(1)}`;
+                if (ratio < 100) respScore = 8;
+                else if (ratio < 150) respScore = 6;
+                else if (ratio < 200) respScore = 4;
+                else if (ratio < 300) respScore = 2;
+            } else {
+                document.getElementById('n-ratio-display').innerText = `Индекс: -`;
+            }
+        } else document.getElementById('n-ratio-display').innerText = `Индекс: -`;
+
+        const plt = parseFloat(document.getElementById('n-plt-val').value);
+        if (!isNaN(plt)) {
+            if (plt < 50) hemScore = 3; else if (plt < 100) hemScore = 2; else if (plt < 150) hemScore = 1;
+        }
+
+        const totalScore = respScore + cvScore + hemScore;
+        document.getElementById('n-total-score').innerText = totalScore;
+
+        const resultBox = document.getElementById('n-result-box');
+        let riskIdx = 0;
+        if (totalScore <= 2) { resultBox.className = "result-box res-good"; riskIdx = 0; }
+        else if (totalScore <= 4) { resultBox.className = "result-box res-warn"; riskIdx = 1; }
+        else if (totalScore <= 7) { resultBox.className = "result-box res-warn"; riskIdx = 2; }
+        else if (totalScore <= 10) { resultBox.className = "result-box res-alert"; riskIdx = 3; }
+        else { resultBox.className = "result-box res-crit"; riskIdx = 4; }
+
+        document.getElementById('n-risk-level').innerText = nsofaRiskLevels[currentLang][riskIdx];
+        document.getElementById('n-mortality-rate').innerText = nsofaMortRates[currentLang][riskIdx];
+        document.getElementById('n-clinical-action').innerText = nsofaActions[currentLang][riskIdx];
+    }
+
+    function resetNSOFA() {
+        document.getElementById('n-resp-intubated').value = 'NO';
+        document.getElementById('n-spo2-val').value = '';
+        document.getElementById('n-fio2-val').value = '';
+        document.getElementById('n-cv-support').value = '0';
+        document.getElementById('n-plt-val').value = '';
+        toggleSpO2_nSOFA(); calcNSOFA();
+    }
+
+    // --- ЛОГИКА PHOENIX ---
+    function toggleSpO2_Phoenix() {
+        const support = document.getElementById('p-resp-support').value;
+        const spo2Section = document.getElementById('p-spo2-section');
+        if (support !== 'NONE') spo2Section.style.display = 'block';
+        else {
+            spo2Section.style.display = 'none';
+            document.getElementById('p-spo2-val').value = '';
+            document.getElementById('p-fio2-val').value = '';
+        }
+    }
+
+    function calcPhoenix() {
+        let respScore = 0;
+        const support = document.getElementById('p-resp-support').value;
+        if (support === 'NONE') {
+            document.getElementById('p-ratio-display').innerText = `Индекс: -`;
+        } else {
+            const spo2 = parseFloat(document.getElementById('p-spo2-val').value);
+            const fio2_percent = parseFloat(document.getElementById('p-fio2-val').value);
+            if (!isNaN(spo2) && !isNaN(fio2_percent) && fio2_percent > 0) {
+                let ratio = spo2 / (fio2_percent / 100);
+                let ratioText = currentLang === 'ru' ? 'Индекс' : (currentLang === 'en' ? 'Ratio' : 'Nisbat');
+                document.getElementById('p-ratio-display').innerText = `${ratioText}: ${ratio.toFixed(1)}`;
+                
+                if (support === 'IMV') {
+                    if (ratio < 148) respScore = 3; else if (ratio < 220) respScore = 2; else if (ratio < 292) respScore = 1;
+                } else if (support === 'ANY') {
+                    if (ratio < 292) respScore = 1;
+                }
+            } else {
+                document.getElementById('p-ratio-display').innerText = `Индекс: -`;
+            }
+        }
+        
+        let cvScore = parseInt(document.getElementById('p-vaso').value) + parseInt(document.getElementById('p-lac').value) + parseInt(document.getElementById('p-map').value);
+        let coagScore = 0;
+        document.querySelectorAll('.p-coag-check:checked').forEach(cb => coagScore += parseInt(cb.value));
+        if (coagScore > 2) coagScore = 2; 
+
+        let neuroScore = parseInt(document.getElementById('p-neuro').value);
+        let totalScore = respScore + cvScore + coagScore + neuroScore;
+        document.getElementById('p-total-score').innerText = totalScore;
+
+        const resultBox = document.getElementById('p-result-box');
+        let status = 'normal';
+        if (totalScore >= 2) {
+            if (cvScore >= 1) { status = 'shock'; resultBox.className = "result-box res-crit"; }
+            else { status = 'sepsis'; resultBox.className = "result-box res-alert"; }
+        } else resultBox.className = "result-box res-good";
+
+        document.getElementById('p-risk-level').innerText = phxInterpTexts[currentLang][status].text;
+        document.getElementById('p-clinical-action').innerText = phxInterpTexts[currentLang][status].action;
+    }
+
+    function resetPhoenix() {
+        document.getElementById('p-resp-support').value = 'NONE';
+        document.getElementById('p-spo2-val').value = '';
+        document.getElementById('p-fio2-val').value = '';
+        document.getElementById('p-vaso').value = '0';
+        document.getElementById('p-lac').value = '0';
+        document.getElementById('p-map').value = '0';
+        document.getElementById('p-neuro').value = '0';
+        document.querySelectorAll('.p-coag-check').forEach(cb => cb.checked = false);
+        toggleSpO2_Phoenix(); calcPhoenix();
+    }
+</script>
+</body>
+</html>
